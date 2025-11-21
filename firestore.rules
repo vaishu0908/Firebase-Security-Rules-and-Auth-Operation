@@ -1,0 +1,60 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    match /products/{productId} {
+
+      allow read: if true;
+      allow create, update, delete: if false;
+
+      match /reviews/{reviewId} {
+
+        allow read: if true;
+
+        // CREATE
+        allow create: if request.auth != null
+                      && request.resource.data.userId == request.auth.uid
+                      && isValidReview(request.resource.data)
+                      && productExists(productId);
+
+        // UPDATE — Owner only, and only review or rating can change
+allow update: if request.auth != null
+              && resource.data.userId == request.auth.uid
+              && request.resource.data.userId == resource.data.userId
+              && request.resource.data.diff(resource.data).changedKeys()
+                   .hasOnly(['review']);
+
+        // DELETE — OWNER only + within 10 minutes
+        allow delete: if request.auth != null
+                      && resource.data.userId == request.auth.uid
+                      && request.time < resource.data.createdAt + duration.value(10, "minutes");
+
+        // VALIDATION
+        function isValidReview(data) {
+          return data.userId is string
+            && data.rating is int
+            && data.rating >= 1 && data.rating <= 5
+            && data.review is string
+            && data.review.size() <= 500
+            && data.createdAt is timestamp;
+        }
+
+        function productExists(pid) {
+          return exists(/databases/$(database)/documents/products/$(pid));
+        }
+      }
+    }
+
+
+    match /users/{userId} {
+      allow read: if true;
+      allow create, update: if request.auth != null && request.auth.uid == userId;
+      allow delete: if false;
+    }
+
+    match /etl_log/{id} {
+      allow read, create: if request.auth != null;
+      allow update, delete: if false;
+    }
+  }
+}
