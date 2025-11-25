@@ -117,6 +117,7 @@ describe("Firestore Rules Testing", () => {
         review: "old",
         createdAt: oldDate,
       });
+//------------------------------------------------//
 
     await assertFails(ref.delete());
   });
